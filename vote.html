@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Eurobailón – Votar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+
+  <!-- Firebase SDK 9 compat -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --gold:  #FFD700;
+      --star:  #FFE55C;
+      --pink:  #FF1493;
+      --cyan:  #00DFFF;
+      --dark:  #060618;
+      --card:  #11113b;
+      --white: #FFFFFF;
+      --font-display: 'Bebas Neue', cursive;
+      --font-body:    'Nunito', sans-serif;
+    }
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    html { height:100%; }
+    body {
+      min-height:100%; background:var(--dark); color:var(--white);
+      font-family:var(--font-body);
+      display:flex; flex-direction:column; align-items:center;
+      justify-content:flex-start; padding:20px 16px 40px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ─── Starfield ─── */
+    body::before {
+      content:''; position:fixed; inset:0; z-index:0; pointer-events:none;
+      background:
+        radial-gradient(1px 1px at 10% 15%, rgba(255,255,255,.7) 0%, transparent 100%),
+        radial-gradient(2px 2px at 30%  5%, rgba(255,215,0,.5) 0%, transparent 100%),
+        radial-gradient(1px 1px at 55% 25%, rgba(255,255,255,.6) 0%, transparent 100%),
+        radial-gradient(1px 1px at 75% 10%, rgba(0,223,255,.4) 0%, transparent 100%),
+        radial-gradient(1px 1px at 90% 40%, rgba(255,255,255,.5) 0%, transparent 100%),
+        radial-gradient(2px 2px at 20% 80%, rgba(255,215,0,.3) 0%, transparent 100%),
+        radial-gradient(1px 1px at 65% 70%, rgba(255,255,255,.4) 0%, transparent 100%),
+        radial-gradient(1px 1px at 45% 90%, rgba(0,223,255,.3) 0%, transparent 100%);
+      animation: twinkle 5s ease-in-out infinite alternate;
+    }
+    @keyframes twinkle {
+      from { opacity:.5; } to { opacity:.9; }
+    }
+
+    /* ─── Header ─── */
+    .header {
+      position:relative; z-index:1;
+      font-family:var(--font-display);
+      font-size:clamp(40px,13vw,72px);
+      color:var(--gold); letter-spacing:.05em;
+      text-shadow:0 0 30px rgba(255,215,0,.6);
+      margin-bottom:20px; text-align:center;
+    }
+
+    /* ─── Card ─── */
+    .card {
+      position:relative; z-index:1;
+      width:100%; max-width:420px;
+      background:var(--card);
+      border:2px solid rgba(255,215,0,.3);
+      border-radius:24px; padding:28px 20px 24px;
+      text-align:center;
+    }
+
+    /* ─── Panels ─── */
+    .panel { display:none; }
+    .panel.active { display:block; }
+
+    /* ─── LOADING ─── */
+    .load-text { font-size:22px; color:rgba(255,255,255,.5); padding:40px 0; }
+    .spinner {
+      display:inline-block; width:40px; height:40px;
+      border:3px solid rgba(255,215,0,.2); border-top-color:var(--gold);
+      border-radius:50%;
+      animation:spin .9s linear infinite;
+      margin-bottom:16px;
+    }
+    @keyframes spin { to { transform:rotate(360deg); } }
+
+    /* ─── CLOSED ─── */
+    .closed-emoji { font-size:clamp(60px,20vw,100px); display:block; margin-bottom:10px; }
+    .closed-title { font-family:var(--font-display); font-size:clamp(28px,8vw,48px); color:rgba(255,255,255,.7); margin-bottom:8px; }
+    .closed-text  { font-size:15px; color:rgba(255,255,255,.5); line-height:1.6; }
+
+    /* ─── VOTING ─── */
+    .vote-prompt { font-size:15px; color:rgba(255,255,255,.6); margin-bottom:14px; }
+    .country-flag {
+      font-size:clamp(70px,22vw,120px); line-height:1; display:block;
+      margin:6px 0;
+      animation:float 3s ease-in-out infinite;
+    }
+    .country-name {
+      font-family:var(--font-display);
+      font-size:clamp(32px,12vw,70px);
+      color:var(--gold); letter-spacing:.05em;
+      margin-bottom:4px;
+    }
+    .country-group {
+      font-size:13px; letter-spacing:.2em; text-transform:uppercase;
+      color:rgba(255,255,255,.45); margin-bottom:24px;
+    }
+    .rate-label { font-size:15px; font-weight:700; color:rgba(255,255,255,.75); margin-bottom:14px; }
+
+    /* ─── STARS ─── */
+    .stars-row {
+      display:flex; justify-content:center; gap:8px;
+      margin-bottom:14px;
+    }
+    .star {
+      font-size:clamp(36px,11vw,60px);
+      background:none; border:none; cursor:pointer; padding:4px;
+      filter:grayscale(1) opacity(.35);
+      transition:transform .12s ease, filter .12s;
+      line-height:1;
+    }
+    .star.on  { filter:none; }
+    .star.hit { transform:scale(1.25); }
+    .star:active { transform:scale(.88); }
+
+    .selected-label {
+      min-height:22px; margin-bottom:16px;
+      font-size:15px; font-weight:700; color:var(--star);
+    }
+
+    /* ─── SUBMIT BUTTON ─── */
+    .submit-btn {
+      width:100%; padding:16px;
+      background:linear-gradient(135deg, var(--gold) 0%, #FF8C00 100%);
+      border:none; border-radius:16px;
+      color:#000; font-family:var(--font-body); font-size:18px; font-weight:900;
+      cursor:pointer; letter-spacing:.04em;
+      transition:transform .12s ease, opacity .2s;
+    }
+    .submit-btn:disabled { opacity:.35; cursor:not-allowed; }
+    .submit-btn:not(:disabled):active { transform:scale(.97); }
+
+    /* ─── VOTED ─── */
+    .voted-emoji  { font-size:clamp(60px,20vw,100px); display:block; margin-bottom:10px; animation:bounceIn .9s cubic-bezier(.175,.885,.32,1.275) both; }
+    .voted-title  { font-family:var(--font-display); font-size:clamp(28px,9vw,52px); color:var(--gold); }
+    .voted-stars  { font-size:clamp(28px,10vw,56px); letter-spacing:4px; margin:10px 0; }
+    .voted-thanks { font-size:15px; color:rgba(255,255,255,.6); margin-top:6px; line-height:1.6; }
+    .voted-country-info { font-size:14px; color:rgba(255,215,0,.6); margin-top:4px; }
+
+    /* ─── KEYFRAMES ─── */
+    @keyframes float {
+      0%,100% { transform:translateY(0); }
+      50%      { transform:translateY(-8px); }
+    }
+    @keyframes bounceIn {
+      0%   { transform:scale(0); opacity:0; }
+      60%  { transform:scale(1.15); opacity:1; }
+      100% { transform:scale(1); }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">⭐ EUROBAILÓN</div>
+
+<div class="card">
+
+  <!-- PANEL: Cargando -->
+  <div class="panel active" id="p-loading">
+    <div class="spinner"></div>
+    <div class="load-text">Conectando...</div>
+  </div>
+
+  <!-- PANEL: Votación cerrada -->
+  <div class="panel" id="p-closed">
+    <span class="closed-emoji">⏳</span>
+    <div class="closed-title">ESPERA...</div>
+    <div class="closed-text">
+      La votación no está abierta ahora mismo.<br>
+      Cuando llegue el momento, tu pantalla se actualizará sola.
+    </div>
+  </div>
+
+  <!-- PANEL: Formulario de votación -->
+  <div class="panel" id="p-voting">
+    <div class="vote-prompt">¿Cuántas estrellas le das a...</div>
+    <span class="country-flag" id="v-flag">🏳️</span>
+    <div class="country-name"  id="v-name">PAÍS</div>
+    <div class="country-group" id="v-group">6ºA</div>
+    <div class="rate-label">Toca las estrellas para puntuar:</div>
+    <div class="stars-row" id="stars-row">
+      <button class="star" data-v="1" onclick="pick(1)">⭐</button>
+      <button class="star" data-v="2" onclick="pick(2)">⭐</button>
+      <button class="star" data-v="3" onclick="pick(3)">⭐</button>
+      <button class="star" data-v="4" onclick="pick(4)">⭐</button>
+      <button class="star" data-v="5" onclick="pick(5)">⭐</button>
+    </div>
+    <div class="selected-label" id="sel-label"></div>
+    <button class="submit-btn" id="submit-btn" disabled onclick="sendVote()">
+      ⭐ ENVIAR VOTO
+    </button>
+  </div>
+
+  <!-- PANEL: Voto confirmado -->
+  <div class="panel" id="p-voted">
+    <span class="voted-emoji">🎉</span>
+    <div class="voted-title">¡VOTO ENVIADO!</div>
+    <div class="voted-stars" id="v-stars-sent">⭐⭐⭐</div>
+    <div class="voted-country-info" id="v-country-sent"></div>
+    <div class="voted-thanks">
+      ¡Gracias por participar!<br>
+      Los resultados se mostrarán en la pantalla grande.
+    </div>
+  </div>
+
+</div><!-- /card -->
+
+<script>
+/* =====================================================================
+   ⚡ PASO 1 — MISMA CONFIGURACIÓN FIREBASE QUE EN display.html
+   ===================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey:            "TU_API_KEY",
+  authDomain:        "TU_PROYECTO.firebaseapp.com",
+  databaseURL:       "https://TU_PROYECTO-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId:         "TU_PROYECTO",
+  storageBucket:     "TU_PROYECTO.appspot.com",
+  messagingSenderId: "TU_SENDER_ID",
+  appId:             "TU_APP_ID"
+};
+/* ===================================================================== */
+
+/* ─────────────────────────────────────────
+   DEVICE ID (evitar votos dobles)
+───────────────────────────────────────── */
+function deviceId() {
+  let id = localStorage.getItem('euro_dev');
+  if (!id) {
+    id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+    localStorage.setItem('euro_dev', id);
+  }
+  return id;
+}
+function alreadyVoted(idx) {
+  const v = JSON.parse(localStorage.getItem('euro_votes') || '{}');
+  return !!v[idx];
+}
+function markVoted(idx, stars) {
+  const v = JSON.parse(localStorage.getItem('euro_votes') || '{}');
+  v[idx] = stars;
+  localStorage.setItem('euro_votes', JSON.stringify(v));
+}
+function starsForCountry(idx) {
+  const v = JSON.parse(localStorage.getItem('euro_votes') || '{}');
+  return v[idx] || 0;
+}
+
+/* ─────────────────────────────────────────
+   ESTADO
+───────────────────────────────────────── */
+let curIdx    = -1;
+let votingOpen = false;
+let countries  = [];
+let chosen     = 0;   // estrellas seleccionadas
+let db         = null;
+
+/* ─────────────────────────────────────────
+   FIREBASE
+───────────────────────────────────────── */
+try {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  db = firebase.database();
+
+  db.ref('eurobailon').on('value', snap => {
+    const d = snap.val() || {};
+    if (d.config) {
+      curIdx    = d.config.countryIdx ?? -1;
+      votingOpen = d.config.votingOpen ?? false;
+    }
+    if (d.countries) countries = d.countries;
+    update();
+  });
+} catch(e) {
+  showPanel('p-closed');
+}
+
+/* ─────────────────────────────────────────
+   LÓGICA DE PANTALLA
+───────────────────────────────────────── */
+function update() {
+  if (curIdx < 0 || !countries.length) { showPanel('p-closed'); return; }
+
+  const c = countries[curIdx];
+  if (!c) { showPanel('p-closed'); return; }
+
+  // Actualizar info del país
+  document.getElementById('v-flag').textContent  = c.flag  || '🏳️';
+  document.getElementById('v-name').textContent  = (c.name || '').toUpperCase();
+  document.getElementById('v-group').textContent = c.group || '';
+
+  if (!votingOpen) { showPanel('p-closed'); return; }
+
+  if (alreadyVoted(curIdx)) {
+    // Ya voté — mostrar confirmación
+    const stars = starsForCountry(curIdx);
+    document.getElementById('v-stars-sent').textContent    = '⭐'.repeat(stars);
+    document.getElementById('v-country-sent').textContent  = (c.flag || '') + ' ' + (c.name || '');
+    showPanel('p-voted');
+    return;
+  }
+
+  // Resetear selección
+  chosen = 0;
+  updateStars(0);
+  document.getElementById('sel-label').textContent = '';
+  document.getElementById('submit-btn').disabled   = true;
+  showPanel('p-voting');
+}
+
+/* ─────────────────────────────────────────
+   SELECCIÓN DE ESTRELLAS
+───────────────────────────────────────── */
+function pick(v) {
+  chosen = v;
+  updateStars(v);
+  const labels = ['','😐 Mejorable','🙂 Bien','😊 ¡Muy bien!','😄 ¡Genial!','🤩 ¡Increíble!'];
+  document.getElementById('sel-label').textContent = labels[v] || '';
+  document.getElementById('submit-btn').disabled   = false;
+}
+function updateStars(v) {
+  document.querySelectorAll('.star').forEach(s => {
+    const sv = parseInt(s.dataset.v);
+    s.classList.toggle('on', sv <= v);
+    if (sv === v) { s.classList.add('hit'); setTimeout(() => s.classList.remove('hit'), 200); }
+  });
+}
+
+/* ─────────────────────────────────────────
+   ENVIAR VOTO
+───────────────────────────────────────── */
+function sendVote() {
+  if (chosen === 0 || !db) return;
+  const btn = document.getElementById('submit-btn');
+  btn.disabled    = true;
+  btn.textContent = '⏳ Enviando...';
+
+  const c   = countries[curIdx];
+  const did = deviceId();
+
+  db.ref(`eurobailon/votes/${curIdx}/${did}`).set(chosen)
+    .then(() => {
+      markVoted(curIdx, chosen);
+      document.getElementById('v-stars-sent').textContent   = '⭐'.repeat(chosen);
+      document.getElementById('v-country-sent').textContent = (c?.flag || '') + ' ' + (c?.name || '');
+      showPanel('p-voted');
+    })
+    .catch(err => {
+      console.error(err);
+      btn.disabled    = false;
+      btn.textContent = '⭐ ENVIAR VOTO';
+      alert('❌ Error al enviar el voto. Por favor, inténtalo otra vez.');
+    });
+}
+
+/* ─────────────────────────────────────────
+   HELPERS
+───────────────────────────────────────── */
+function showPanel(id) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+</script>
+</body>
+</html>
